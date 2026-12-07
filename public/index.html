@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Health Food Sponsors | Healthy recipes shared by everyone</title>
+<meta name="description" content="Browse, share and like healthy recipes from the Health Food Sponsors community.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M6 26C6 12 14 5 27 5c0 13-7 21-18 21z' fill='%2333463f'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<div class="util"><div class="wrap"><div class="who" id="who"></div></div></div>
+<header class="site"><div class="wrap">
+  <a class="brand" href="/" aria-label="Health Food Sponsors home">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 26C6 12 14 5 27 5c0 13-7 21-18 21z" fill="currentColor"/><path d="M7 25 19 13" stroke="var(--bg)" stroke-width="2" fill="none"/></svg>
+    Health Food Sponsors
+  </a>
+  <nav class="main" aria-label="Main"><a href="#recipes">Recipes</a><a href="#" id="navLiked">Most liked</a><a href="#" id="navAdd">Add a recipe</a></nav>
+  <input class="search" type="search" id="q" placeholder="Search recipes or ingredients" aria-label="Search recipes">
+</div></header>
+
+<section class="hero"><div class="wrap">
+  <h1>Healthy recipes, shared by everyone.</h1>
+  <p>Find simple, nutritious meals, vote for your favorites, and add your own. The most-liked recipes rise to the top.</p>
+  <div class="actions"><button class="primary" id="add">Add a recipe</button><button id="browse">Browse recipes</button></div>
+</div></section>
+
+<main class="wrap" id="recipes">
+  <div class="chips" id="chips" role="group" aria-label="Categories"></div>
+  <div class="tools">
+    <span class="count" id="count" aria-live="polite"></span>
+    <select id="time" aria-label="Total time"><option value="">Any time</option><option value="30">30 min or less</option><option value="60">1 hour or less</option><option value="120">2 hours or less</option></select>
+    <select id="sort" aria-label="Sort"><option value="likes">Most liked</option><option value="new">Newest</option></select>
+  </div>
+  <section class="block" id="featuredBlock" hidden><h2>Community favorites</h2><div class="grid" id="featured"></div></section>
+  <section class="block"><h2 id="allTitle">All recipes</h2><div class="grid" id="grid"></div></section>
+</main>
+
+<footer class="site"><div class="wrap">
+  <div class="cols">
+    <div><h3>Health Food Sponsors</h3><p>A community recipe collection for healthy, everyday eating. Imported recipes link back to their original sites.</p></div>
+    <div><h3>Explore</h3><a href="#recipes">All recipes</a><a href="#" id="fAdd">Add a recipe</a></div>
+    <div><h3>Categories</h3><a href="#" data-cat="Dinner">Dinner</a><a href="#" data-cat="Breakfast">Breakfast</a><a href="#" data-cat="Dessert">Dessert</a></div>
+  </div>
+  <div class="copy">&copy; <span id="yr"></span> Health Food Sponsors. All rights reserved.</div>
+</div></footer>
+
+<dialog id="view"><div class="dlg" id="viewBody"></div></dialog>
+<dialog id="formDlg"><div class="dlg">
+  <h2 id="formTitle">Add a recipe</h2>
+  <div class="import" id="importRow">
+    <input id="importUrl" type="url" placeholder="Paste a recipe link from Budget Bytes, Feel Good Foodie, Dinner at the Zoo or RecipeTin Eats" aria-label="Recipe link to import">
+    <button type="button" id="importBtn">Import</button>
+  </div>
+  <label>Title<input id="f_title" maxlength="150"></label>
+  <label>Short description<textarea id="f_description" rows="2" maxlength="600"></textarea></label>
+  <label>Photo link (optional)<input id="f_image" type="url"></label>
+  <div class="row">
+    <label>Category<select id="f_category"></select></label>
+    <label>Total minutes<input id="f_time" type="number" min="0" max="2880"></label>
+    <label>Servings<input id="f_servings" maxlength="40"></label>
+  </div>
+  <label>Ingredients (one per line)<textarea id="f_ingredients" rows="6"></textarea></label>
+  <label>Steps (one per line)<textarea id="f_steps" rows="6"></textarea></label>
+  <input type="hidden" id="f_source">
+  <div class="msg" id="formMsg" role="status"></div>
+  <div class="actions"><button class="primary" id="submit">Add recipe</button><button id="cancel" type="button">Cancel</button></div>
+</div></dialog>
+
+<script>
+const CATS=['Breakfast','Lunch','Dinner','Dessert','Snack','Side','Drink','Other'];
+const $=s=>document.querySelector(s);
+const h=(t,a={},...c)=>{const e=document.createElement(t);for(const[k,v]of Object.entries(a))k.startsWith('on')?e.addEventListener(k.slice(2),v):k==='class'?e.className=v:e.setAttribute(k,v);e.append(...c.flat().filter(x=>x!=null&&x!==false));return e};
+const api=async(u,body)=>{const r=await fetch(u,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:undefined);const d=await r.json().catch(()=>({}));if(r.status===401){location.href='/login.html';return new Promise(()=>{})}if(!r.ok)throw new Error(d.error||'Something went wrong. Try again.');return d};
+const fmtTime=m=>!m?'':m<60?`${m} min`:`${Math.floor(m/60)} hr${m%60?' '+m%60+' min':''}`;
+CATS.forEach(c=>$('#f_category').append(h('option',{value:c},c)));
+$('#yr').textContent=new Date().getFullYear();
+
+let cat='',recipes=[];
+function renderChips(){$('#chips').replaceChildren(...['',...CATS].map(c=>h('button',{class:'chip'+(cat===c?' on':''),'aria-pressed':cat===c,onclick:()=>{cat=c;renderChips();load()}},c||'All recipes')))}
+async function load(){
+  const p=new URLSearchParams({q:$('#q').value,category:cat,maxTime:$('#time').value,sort:$('#sort').value});
+  try{recipes=await api('/api/recipes?'+p)}catch(e){$('#grid').replaceChildren(h('p',{class:'empty'},e.message));return}
+  render();
+}
+function likeBtn(r,after){
+  const b=h('button',{class:'like'+(r.liked?' on':''),'aria-pressed':!!r.liked,'aria-label':'Like this recipe'},`♥ ${r.likes}`);
+  b.onclick=async e=>{e.stopPropagation();try{const d=await api(`/api/recipes/${r.id}/like`,{});r.liked=d.liked;r.likes=d.likes;after()}catch(err){alert(err.message)}};
+  return b;
+}
+const card=r=>h('article',{class:'card'},
+  r.image?h('img',{class:'pic',src:r.image,alt:r.title,loading:'lazy',onclick:()=>openView(r)}):h('div',{class:'pic',onclick:()=>openView(r)}),
+  h('h3',{onclick:()=>openView(r)},r.title),
+  h('div',{class:'meta'},[r.category,fmtTime(r.time_minutes)].filter(Boolean).join(', ')),
+  h('div',{class:'foot'},likeBtn(r,render),h('button',{class:'link',onclick:()=>openView(r)},'View recipe')));
+function render(){
+  const filtering=$('#q').value||cat||$('#time').value;
+  $('#count').textContent=`${recipes.length} recipe${recipes.length===1?'':'s'}`;
+  const top=filtering?[]:[...recipes].sort((a,b)=>b.likes-a.likes).filter(r=>r.likes>0).slice(0,4);
+  $('#featuredBlock').hidden=!top.length;$('#featured').replaceChildren(...top.map(card));
+  $('#allTitle').textContent=cat||'All recipes';
+  $('#grid').replaceChildren(...(recipes.length?recipes.map(card):[h('p',{class:'empty'},'No recipes match yet. Clear the filters or add the first one.')]));
+}
+function openView(r){
+  const refresh=()=>{render();openView(r)};
+  $('#viewBody').replaceChildren(
+    r.image&&h('img',{src:r.image,alt:r.title}),h('h2',{},r.title),
+    h('div',{class:'meta'},[r.category,fmtTime(r.time_minutes),r.servings&&`Serves ${r.servings}`].filter(Boolean).join(', ')),
+    r.description&&h('p',{},r.description),
+    h('h3',{},'Ingredients'),h('ul',{},r.ingredients.map(i=>h('li',{},i))),
+    h('h3',{},'Steps'),h('ol',{},r.steps.map(s=>h('li',{},s))),
+    r.source_url&&h('p',{class:'meta'},'Original recipe: ',h('a',{href:r.source_url,target:'_blank',rel:'noopener noreferrer'},new URL(r.source_url).hostname)),
+    h('div',{class:'actions'},likeBtn(r,refresh),h('button',{onclick:()=>openForm(r)},'Edit recipe'),h('button',{onclick:()=>$('#view').close()},'Close')));
+  if(!$('#view').open)$('#view').showModal();
+}
+let editing=null;
+function fill(r){
+  ['title','description','image','servings'].forEach(k=>$('#f_'+k).value=r[k]||'');
+  $('#f_category').value=r.category||'Other';$('#f_time').value=r.time_minutes||'';
+  $('#f_ingredients').value=(r.ingredients||[]).join('\n');$('#f_steps').value=(r.steps||[]).join('\n');$('#f_source').value=r.source_url||'';
+}
+const msg=(t,err)=>{$('#formMsg').textContent=t;$('#formMsg').className='msg'+(err?' err':'')};
+function openForm(r){
+  editing=r||null;$('#view').close();fill(r||{});msg('');$('#importUrl').value='';
+  $('#formTitle').textContent=r?'Edit recipe':'Add a recipe';$('#importRow').hidden=!!r;$('#submit').textContent=r?'Save changes':'Add recipe';
+  $('#formDlg').showModal();
+}
+$('#importBtn').onclick=async()=>{msg('Importing…');try{fill(await api('/api/scrape',{url:$('#importUrl').value}));msg('Imported. Check the details, then add the recipe.')}catch(e){msg(e.message,true)}};
+$('#submit').onclick=async()=>{
+  const data={title:$('#f_title').value,description:$('#f_description').value,image:$('#f_image').value,category:$('#f_category').value,
+    time_minutes:$('#f_time').value,servings:$('#f_servings').value,ingredients:$('#f_ingredients').value,steps:$('#f_steps').value,source_url:$('#f_source').value};
+  try{
+    await api(editing?`/api/recipes/${editing.id}/edit`:'/api/recipes',data);
+    msg('Saved. It is live now.');$('#submit').disabled=true;load();
+    setTimeout(()=>{$('#formDlg').close();$('#submit').disabled=false},900);
+  }catch(e){msg(e.message,true)}
+};
+$('#cancel').onclick=()=>$('#formDlg').close();
+['add','navAdd','fAdd'].forEach(i=>$('#'+i).onclick=e=>{e.preventDefault();openForm()});
+$('#browse').onclick=()=>$('#recipes').scrollIntoView();
+$('#navLiked').onclick=e=>{e.preventDefault();$('#sort').value='likes';cat='';renderChips();load();$('#recipes').scrollIntoView()};
+document.querySelectorAll('[data-cat]').forEach(a=>a.onclick=e=>{e.preventDefault();cat=a.dataset.cat;renderChips();load();$('#recipes').scrollIntoView()});
+let t;$('#q').oninput=()=>{clearTimeout(t);t=setTimeout(load,250)};
+['time','sort'].forEach(i=>$('#'+i).onchange=load);
+api('/api/me').then(m=>{$('#who').append(m.email,m.isAdmin?h('a',{href:'/users.html'},'Manage users'):'',h('button',{class:'link',onclick:async()=>{await api('/api/logout',{});location.href='/login.html'}},'Log out'))});
+renderChips();load();
+</script>
+</body></html>
