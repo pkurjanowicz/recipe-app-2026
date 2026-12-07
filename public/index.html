@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Recipe Box</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<div class="wrap">
+  <header class="top">
+    <h1>Recipe Box</h1>
+    <p>Recipes anyone can add. The most-liked ones rise to the top.</p>
+  </header>
+  <div class="bar" role="search">
+    <input type="search" id="q" placeholder="Search by name or ingredient" aria-label="Search recipes">
+    <select id="cat" aria-label="Category"><option value="">All categories</option></select>
+    <select id="time" aria-label="Total time">
+      <option value="">Any time</option><option value="30">30 min or less</option><option value="60">1 hour or less</option><option value="120">2 hours or less</option>
+    </select>
+    <select id="sort" aria-label="Sort"><option value="likes">Most liked</option><option value="new">Newest</option></select>
+    <button class="primary" id="add">Add a recipe</button>
+  </div>
+  <main class="grid" id="grid" aria-live="polite"></main>
+  <footer>New recipes and edits appear after they are approved. Imported recipes link back to their original site.</footer>
+</div>
+
+<dialog id="view"><div class="dlg" id="viewBody"></div></dialog>
+
+<dialog id="formDlg"><div class="dlg">
+  <h2 id="formTitle">Add a recipe</h2>
+  <div class="import" id="importRow">
+    <input id="importUrl" type="url" placeholder="Paste a recipe link from Budget Bytes, Feel Good Foodie, Dinner at the Zoo or RecipeTin Eats" aria-label="Recipe link to import">
+    <button type="button" id="importBtn">Import</button>
+  </div>
+  <label>Title<input id="f_title" maxlength="150"></label>
+  <label>Short description<textarea id="f_description" rows="2" maxlength="600"></textarea></label>
+  <label>Photo link (optional)<input id="f_image" type="url"></label>
+  <div class="row">
+    <label>Category<select id="f_category"></select></label>
+    <label>Total minutes<input id="f_time" type="number" min="0" max="2880"></label>
+    <label>Servings<input id="f_servings" maxlength="40"></label>
+  </div>
+  <label>Ingredients (one per line)<textarea id="f_ingredients" rows="6"></textarea></label>
+  <label>Steps (one per line)<textarea id="f_steps" rows="6"></textarea></label>
+  <input type="hidden" id="f_source">
+  <div class="msg" id="formMsg" role="status"></div>
+  <div class="actions"><button class="primary" id="submit">Submit for approval</button><button id="cancel" type="button">Cancel</button></div>
+</div></dialog>
+
+<script>
+const CATS=['Breakfast','Lunch','Dinner','Dessert','Snack','Side','Drink','Other'];
+const $=s=>document.querySelector(s);
+const h=(t,a={},...c)=>{const e=document.createElement(t);for(const[k,v]of Object.entries(a))k.startsWith('on')?e.addEventListener(k.slice(2),v):k==='class'?e.className=v:e.setAttribute(k,v);e.append(...c.flat().filter(x=>x!=null&&x!==false));return e};
+const api=async(u,body)=>{const r=await fetch(u,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:undefined);const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Something went wrong. Try again.');return d};
+const safe=(f,d)=>{try{return f()}catch{return d}};
+const cid=safe(()=>localStorage.cid,null)||(()=>{const v=crypto.randomUUID();safe(()=>localStorage.cid=v);return v})();
+const liked=new Set(safe(()=>JSON.parse(localStorage.liked||'[]'),[]));
+const saveLiked=()=>safe(()=>localStorage.liked=JSON.stringify([...liked]));
+const fmtTime=m=>!m?'':m<60?`${m} min`:`${Math.floor(m/60)} hr${m%60?' '+m%60+' min':''}`;
+
+CATS.forEach(c=>{$('#cat').append(h('option',{value:c},c));$('#f_category').append(h('option',{value:c},c))});
+
+let recipes=[];
+async function load(){
+  const p=new URLSearchParams({q:$('#q').value,category:$('#cat').value,maxTime:$('#time').value,sort:$('#sort').value});
+  try{recipes=await api('/api/recipes?'+p)}catch(e){$('#grid').replaceChildren(h('p',{class:'empty'},e.message));return}
+  render();
+}
+function likeBtn(r,after){
+  const b=h('button',{class:'like'+(liked.has(r.id)?' on':''),'aria-pressed':liked.has(r.id),'aria-label':'Like this recipe'},`♥ ${r.likes}`);
+  b.onclick=async e=>{e.stopPropagation();try{const d=await api(`/api/recipes/${r.id}/like`,{clientId:cid});d.liked?liked.add(r.id):liked.delete(r.id);saveLiked();r.likes=d.likes;after()}catch(err){alert(err.message)}};
+  return b;
+}
+function render(){
+  const g=$('#grid');
+  if(!recipes.length){g.replaceChildren(h('p',{class:'empty'},'No recipes match yet. Clear the filters or add the first one.'));return}
+  g.replaceChildren(...recipes.map(r=>{
+    const card=h('article',{class:'card'},
+      r.image?h('img',{class:'pic',src:r.image,alt:'',loading:'lazy',onclick:()=>openView(r)}):h('div',{class:'pic',onclick:()=>openView(r)}),
+      h('div',{class:'body'},h('h3',{onclick:()=>openView(r)},r.title),
+        h('div',{class:'meta'},[r.category,fmtTime(r.time_minutes)].filter(Boolean).join(', ')),
+        h('div',{class:'foot'},likeBtn(r,render),h('button',{class:'link',onclick:()=>openView(r)},'View recipe'))));
+    return card;
+  }));
+}
+function openView(r){
+  const body=$('#viewBody');
+  const refresh=()=>{render();openView(r)};
+  body.replaceChildren(
+    r.image&&h('img',{src:r.image,alt:r.title}),
+    h('h2',{},r.title),
+    h('div',{class:'meta'},[r.category,fmtTime(r.time_minutes),r.servings&&`Serves ${r.servings}`].filter(Boolean).join(', ')),
+    r.description&&h('p',{},r.description),
+    h('h3',{},'Ingredients'),h('ul',{},r.ingredients.map(i=>h('li',{},i))),
+    h('h3',{},'Steps'),h('ol',{},r.steps.map(s=>h('li',{},s))),
+    r.source_url&&h('p',{class:'meta'},'Original recipe: ',h('a',{href:r.source_url,target:'_blank',rel:'noopener noreferrer'},new URL(r.source_url).hostname)),
+    h('div',{class:'actions'},likeBtn(r,refresh),h('button',{onclick:()=>openForm(r)},'Suggest an edit'),h('button',{onclick:()=>$('#view').close()},'Close')));
+  if(!$('#view').open)$('#view').showModal();
+}
+let editing=null;
+const F=['title','description','image','servings'];
+function fill(r){
+  F.forEach(k=>$('#f_'+k).value=r[k]||'');
+  $('#f_category').value=r.category||'Other';$('#f_time').value=r.time_minutes||'';
+  $('#f_ingredients').value=(r.ingredients||[]).join('\n');$('#f_steps').value=(r.steps||[]).join('\n');
+  $('#f_source').value=r.source_url||'';
+}
+function openForm(r){
+  editing=r||null;$('#view').close();fill(r||{});$('#formMsg').textContent='';$('#formMsg').className='msg';$('#importUrl').value='';
+  $('#formTitle').textContent=r?'Suggest an edit':'Add a recipe';
+  $('#importRow').hidden=!!r;$('#submit').textContent=r?'Submit edit for approval':'Submit for approval';
+  $('#formDlg').showModal();
+}
+const msg=(t,err)=>{$('#formMsg').textContent=t;$('#formMsg').className='msg'+(err?' err':'')};
+$('#importBtn').onclick=async()=>{
+  msg('Importing…');
+  try{fill(await api('/api/scrape',{url:$('#importUrl').value}));msg('Imported. Check the details, then submit.')}catch(e){msg(e.message,true)}
+};
+$('#submit').onclick=async()=>{
+  const data={title:$('#f_title').value,description:$('#f_description').value,image:$('#f_image').value,category:$('#f_category').value,
+    time_minutes:$('#f_time').value,servings:$('#f_servings').value,ingredients:$('#f_ingredients').value,steps:$('#f_steps').value,source_url:$('#f_source').value};
+  try{
+    await api(editing?`/api/recipes/${editing.id}/edit`:'/api/recipes',data);
+    msg('Thanks! It will appear once it is approved.');$('#submit').disabled=true;
+    setTimeout(()=>{$('#formDlg').close();$('#submit').disabled=false},1800);
+  }catch(e){msg(e.message,true)}
+};
+$('#cancel').onclick=()=>$('#formDlg').close();
+$('#add').onclick=()=>openForm();
+let t;$('#q').oninput=()=>{clearTimeout(t);t=setTimeout(load,250)};
+['cat','time','sort'].forEach(i=>$('#'+i).onchange=load);
+load();
+</script>
+</body></html>
